@@ -1,0 +1,6 @@
+{
+  "name": "Flat Expense Tracker",
+  "description": "Mobile-first flat expense tracking and settlement web app for roommates with shared/private splits, offline sync, and receipt attachments",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

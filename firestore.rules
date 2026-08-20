@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isUser(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // User profile documents
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if isUser(userId);
+    }
+
+    // Household document
+    match /households/{householdId} {
+      // Allow reading household document if member or if joining by invite code lookup
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update, delete: if isAuthenticated();
+
+      // Subcollection: Members
+      match /members/{memberId} {
+        allow read: if isAuthenticated();
+        allow write: if isAuthenticated();
+      }
+
+      // Subcollection: Expenses
+      match /expenses/{expenseId} {
+        // Enforce private expense security at the Firestore rule level:
+        // A user can read an expense if it is not private OR if they created it.
+        allow read: if isAuthenticated() && (
+          resource.data.isPrivate == false ||
+          resource.data.createdBy == request.auth.uid
+        );
+
+        allow create: if isAuthenticated() && request.resource.data.createdBy == request.auth.uid;
+        
+        allow update, delete: if isAuthenticated() && (
+          resource.data.createdBy == request.auth.uid ||
+          resource.data.paidBy == request.auth.uid
+        );
+      }
+
+      // Subcollection: Settlements
+      match /settlements/{settlementId} {
+        allow read: if isAuthenticated();
+        allow write: if isAuthenticated();
+      }
+    }
+  }
+}
