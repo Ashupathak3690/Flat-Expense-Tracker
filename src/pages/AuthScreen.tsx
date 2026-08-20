@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { LogIn, UserPlus, Users, Sparkles, ShieldCheck } from 'lucide-react';
+import { LogIn, UserPlus, Users, Sparkles, ShieldCheck, Copy, Check, ExternalLink, AlertCircle } from 'lucide-react';
 
 export const AuthScreen: React.FC = () => {
   const { signInWithGoogle, signInWithEmail, signUpWithEmail } = useAuth();
@@ -9,11 +9,16 @@ export const AuthScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [isUnauthorizedDomain, setIsUnauthorizedDomain] = useState(false);
+  const [copiedDomain, setCopiedDomain] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const currentHostname = typeof window !== 'undefined' ? window.location.hostname : '';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setIsUnauthorizedDomain(false);
     setLoading(true);
     try {
       if (isSignUp) {
@@ -31,13 +36,36 @@ export const AuthScreen: React.FC = () => {
 
   const handleGoogleSignIn = async () => {
     setError(null);
+    setIsUnauthorizedDomain(false);
     setLoading(true);
     try {
       await signInWithGoogle();
     } catch (err: any) {
-      setError(err.message || 'Google sign-in was cancelled or failed.');
+      const code = err?.code || '';
+      const message = err?.message || '';
+
+      if (code === 'auth/unauthorized-domain' || message.includes('unauthorized domain') || message.includes('auth/unauthorized-domain')) {
+        setIsUnauthorizedDomain(true);
+        setError(`This domain (${currentHostname}) is not yet authorized in Firebase Console.`);
+      } else if (code === 'auth/popup-blocked' || message.includes('popup-blocked')) {
+        setError('The sign-in popup was blocked by your browser. Please allow popups or use Email sign-in below.');
+      } else if (code === 'auth/popup-closed-by-user' || message.includes('popup-closed-by-user')) {
+        setError('Sign-in popup was closed before finishing. Please try again.');
+      } else if (code === 'auth/operation-not-allowed') {
+        setError('Google sign-in is not enabled in Firebase Console. Please enable it under Authentication > Sign-in method.');
+      } else {
+        setError(message || 'Google sign-in failed. You can also sign in or register with Email below.');
+      }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const copyDomainToClipboard = () => {
+    if (navigator.clipboard && currentHostname) {
+      navigator.clipboard.writeText(currentHostname);
+      setCopiedDomain(true);
+      setTimeout(() => setCopiedDomain(false), 2500);
     }
   };
 
@@ -58,7 +86,49 @@ export const AuthScreen: React.FC = () => {
 
       {/* Auth Card */}
       <div className="bg-white rounded-3xl p-6.5 shadow-xl shadow-slate-900/5 border border-slate-200/90">
-        {error && (
+        {/* Domain Authorization Helper for Netlify / Custom Domains */}
+        {isUnauthorizedDomain && (
+          <div className="mb-5 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2.5 shadow-xs animate-in fade-in">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-bold text-amber-950">Authorize Netlify Domain in Firebase</p>
+                <p className="text-[11px] text-amber-800 leading-relaxed">
+                  Firebase blocks Google Sign-In on new domains until added to your project's authorized list:
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-white/80 p-2 rounded-xl border border-amber-200/80 flex items-center justify-between gap-2">
+              <code className="font-mono text-[11px] font-bold text-slate-800 truncate select-all">
+                {currentHostname}
+              </code>
+              <button
+                type="button"
+                onClick={copyDomainToClipboard}
+                className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] flex items-center gap-1 shrink-0 transition-colors"
+              >
+                {copiedDomain ? (
+                  <>
+                    <Check className="w-3 h-3" /> Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3" /> Copy Domain
+                  </>
+                )}
+              </button>
+            </div>
+
+            <ol className="list-decimal list-inside text-[11px] text-amber-900/90 space-y-1 pt-1 font-medium">
+              <li>Open <a href="https://console.firebase.google.com" target="_blank" rel="noreferrer" className="font-bold underline inline-flex items-center gap-0.5">Firebase Console <ExternalLink className="w-2.5 h-2.5" /></a></li>
+              <li>Go to <strong>Authentication</strong> &rarr; <strong>Settings</strong> &rarr; <strong>Authorized domains</strong></li>
+              <li>Click <strong>Add domain</strong>, paste your Netlify domain, and Save.</li>
+            </ol>
+          </div>
+        )}
+
+        {error && !isUnauthorizedDomain && (
           <div className="mb-5 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700 leading-relaxed shadow-xs">
             {error}
           </div>

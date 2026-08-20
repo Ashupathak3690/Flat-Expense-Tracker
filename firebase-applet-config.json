@@ -1,12 +1,12 @@
 {
-  "projectId": "modern-code-098sv",
-  "appId": "1:375040082997:web:259772fdd882198c76dd7c",
-  "apiKey": "AIzaSyBQXKEwhMPc2EV6ILrNFHYa6dFHDwXgV_A",
-  "authDomain": "modern-code-098sv.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-flatexpensetrack-45204806-4b43-4e2d-a768-3592cefc8f48",
-  "storageBucket": "modern-code-098sv.firebasestorage.app",
-  "messagingSenderId": "375040082997",
+  "projectId": "flat-expense-c300e",
+  "appId": "1:888659120001:web:ed29e6d75a0293dcd02280",
+  "apiKey": "AIzaSyDlkcBhT-6S9-bzjB3BdcPbCb5892Pe1YU",
+  "authDomain": "flat-expense-c300e.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "flat-expense-c300e.firebasestorage.app",
+  "messagingSenderId": "888659120001",
   "measurementId": "",
-  "oAuthClientId": "375040082997-3sf5rdj5vvn7dv13crlja19b020mukdb.apps.googleusercontent.com",
+  "oAuthClientId": "",
   "recaptchaSiteKey": ""
 }
