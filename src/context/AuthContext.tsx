@@ -3,6 +3,8 @@ import {
   User, 
   onAuthStateChanged, 
   signInWithPopup, 
+  signInWithRedirect,
+  getRedirectResult,
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
   signOut as fbSignOut, 
@@ -62,13 +64,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  // Listen to Auth State
+  // Listen to Auth State and Redirect Results
   useEffect(() => {
+    // Check for redirect result on app startup (for mobile redirect auth)
+    getRedirectResult(auth)
+      .then(async (res) => {
+        if (res?.user) {
+          await loadUserProfile(res.user);
+        }
+      })
+      .catch((err) => {
+        console.warn('Redirect auth result check:', err);
+      });
+
+    let unsubUserDoc: (() => void) | null = null;
+
     const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
-        await loadUserProfile(currentUser);
+        // Real-time listener for user profile document
+        const userDocRef = doc(db, 'users', currentUser.uid);
+        unsubUserDoc = onSnapshot(userDocRef, async (userSnap) => {
+          if (userSnap.exists()) {
+            const uData = userSnap.data() as UserProfile;
+            setProfile(uData);
+            setLoading(false);
+          } else {
+            // Document does not exist yet; create initial profile
+            const newProfile: UserProfile = {
+              uid: currentUser.uid,
+              name: currentUser.displayName || currentUser.email?.split('@')[0] || 'Roommate',
+              email: currentUser.email || '',
+              photoURL: currentUser.photoURL || '',
+              createdAt: Date.now(),
+              householdIds: [],
+            };
+            await setDoc(userDocRef, newProfile);
+            setProfile(newProfile);
+            setLoading(false);
+          }
+        }, (err) => {
+          console.warn('User profile realtime listener notice:', err);
+          setLoading(false);
+        });
       } else {
+        if (unsubUserDoc) {
+          unsubUserDoc();
+          unsubUserDoc = null;
+        }
         setProfile(null);
         setActiveHousehold(null);
         setMembers([]);
@@ -76,7 +119,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     });
 
-    return () => unsubscribeAuth();
+    return () => {
+      unsubscribeAuth();
+      if (unsubUserDoc) unsubUserDoc();
+    };
   }, []);
 
   // Listen to active household & members in real-time
@@ -166,12 +212,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signInWithGoogle = async () => {
     try {
       setLoading(true);
+      // Try popup first (works on standard browsers)
       const res = await signInWithPopup(auth, googleProvider);
       if (res.user) {
         await loadUserProfile(res.user);
       }
     } catch (error: any) {
-      console.error('Google Sign-In failed:', error);
+      console.warn('Popup sign in did not complete, trying redirect fallback:', error);
+      const code = error?.code || '';
+      // If popup is blocked, disallowed in webview, or not supported, try redirect
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/cancelled-popup-request' ||
+        code === 'auth/operation-not-supported-in-this-environment' ||
+        code === 'auth/internal-error'
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr: any) {
+          console.error('Redirect sign in also failed:', redirectErr);
+          throw redirectErr;
+        }
+      }
       throw error;
     } finally {
       setLoading(false);

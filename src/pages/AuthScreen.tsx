@@ -34,6 +34,8 @@ export const AuthScreen: React.FC = () => {
     }
   };
 
+  const isWebView = typeof navigator !== 'undefined' && (/wv|WebView|Version\/[0-9.]+\s+Chrome/i.test(navigator.userAgent || '') || window.location.protocol === 'file:');
+
   const handleGoogleSignIn = async () => {
     setError(null);
     setIsUnauthorizedDomain(false);
@@ -46,15 +48,17 @@ export const AuthScreen: React.FC = () => {
 
       if (code === 'auth/unauthorized-domain' || message.includes('unauthorized domain') || message.includes('auth/unauthorized-domain')) {
         setIsUnauthorizedDomain(true);
-        setError(`This domain (${currentHostname}) is not yet authorized in Firebase Console.`);
+        setError(`This domain (${currentHostname || 'current app'}) is not yet authorized in Firebase Console.`);
+      } else if (message.includes('disallowed_useragent') || isWebView) {
+        setError('Google blocks OAuth popups inside embedded WebViews/APKs for security. Please sign in or register with Email & Password below, or install the app via Chrome ("Add to Home Screen").');
       } else if (code === 'auth/popup-blocked' || message.includes('popup-blocked')) {
-        setError('The sign-in popup was blocked by your browser. Please allow popups or use Email sign-in below.');
+        setError('The sign-in popup was blocked by your device. Please use Email sign-in below.');
       } else if (code === 'auth/popup-closed-by-user' || message.includes('popup-closed-by-user')) {
-        setError('Sign-in popup was closed before finishing. Please try again.');
+        setError('Sign-in was closed before finishing. Please try again or use Email sign-in.');
       } else if (code === 'auth/operation-not-allowed') {
         setError('Google sign-in is not enabled in Firebase Console. Please enable it under Authentication > Sign-in method.');
       } else {
-        setError(message || 'Google sign-in failed. You can also sign in or register with Email below.');
+        setError(message || 'Google sign-in could not complete in this app. Please use Email sign-in below.');
       }
     } finally {
       setLoading(false);

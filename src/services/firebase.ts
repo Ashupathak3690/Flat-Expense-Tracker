@@ -9,6 +9,8 @@ import {
   getAuth, 
   GoogleAuthProvider, 
   signInWithPopup, 
+  signInWithRedirect,
+  getRedirectResult,
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
   signOut,
@@ -30,14 +32,22 @@ const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 // Initialize Firestore with robust local persistent cache for offline-first behavior
 let dbInstance;
 try {
-  dbInstance = initializeFirestore(app, {
-    localCache: persistentLocalCache({
-      tabManager: persistentMultipleTabManager(),
-    }),
-  }, config.firestoreDatabaseId || '(default)');
+  if (config.firestoreDatabaseId && config.firestoreDatabaseId !== '(default)') {
+    dbInstance = initializeFirestore(app, {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    }, config.firestoreDatabaseId);
+  } else {
+    dbInstance = initializeFirestore(app, {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    });
+  }
 } catch (e) {
   console.warn('Persistent cache initialization notice, using default getFirestore:', e);
-  dbInstance = getFirestore(app, config.firestoreDatabaseId || '(default)');
+  dbInstance = getFirestore(app);
 }
 
 export const db = dbInstance;
@@ -49,6 +59,8 @@ googleProvider.setCustomParameters({
 
 export {
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut,

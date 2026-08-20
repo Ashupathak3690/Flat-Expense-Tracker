@@ -80,39 +80,44 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setLoading(true);
 
     const expensesRef = collection(db, 'households', activeHousehold.id, 'expenses');
-    // Note: Firestore Security rules will enforce that private expenses of other users are never returned
-    const qExpenses = query(expensesRef, orderBy('createdAt', 'desc'));
+    const qExpenses = query(expensesRef);
 
     let isInitialLoad = true;
     const unsubExpenses = onSnapshot(qExpenses, (snapshot) => {
       const expList: Expense[] = [];
       snapshot.forEach((docSnap) => {
         const d = docSnap.data();
-        // Skip soft-deleted items unless requested
-        if (!d.deletedAt) {
-          expList.push({
-            expenseId: docSnap.id,
-            householdId: activeHousehold.id,
-            createdBy: d.createdBy || '',
-            paidBy: d.paidBy || '',
-            paidByName: d.paidByName || 'Member',
-            itemName: d.itemName || 'Expense',
-            amount: Number(d.amount) || 0,
-            category: d.category || 'Other',
-            description: d.description || '',
-            createdAt: d.createdAt || Date.now(),
-            updatedAt: d.updatedAt || Date.now(),
-            participants: d.participants || [],
-            participantShares: d.participantShares || {},
-            splitType: d.splitType || 'equal',
-            isPrivate: Boolean(d.isPrivate),
-            imageUrl: d.imageUrl,
-            imagePublicId: d.imagePublicId,
-            month: d.month || getCurrentMonthKey(),
-            status: snapshot.metadata.hasPendingWrites ? 'pending' : 'synced',
-          });
-        }
+        // Skip soft-deleted items
+        if (d.deletedAt) return;
+
+        // Skip private expenses created by other roommates
+        if (d.isPrivate && d.createdBy !== user.uid) return;
+
+        expList.push({
+          expenseId: docSnap.id,
+          householdId: activeHousehold.id,
+          createdBy: d.createdBy || '',
+          paidBy: d.paidBy || '',
+          paidByName: d.paidByName || 'Member',
+          itemName: d.itemName || 'Expense',
+          amount: Number(d.amount) || 0,
+          category: d.category || 'Other',
+          description: d.description || '',
+          createdAt: d.createdAt || Date.now(),
+          updatedAt: d.updatedAt || Date.now(),
+          participants: d.participants || [],
+          participantShares: d.participantShares || {},
+          splitType: d.splitType || 'equal',
+          isPrivate: Boolean(d.isPrivate),
+          imageUrl: d.imageUrl,
+          imagePublicId: d.imagePublicId,
+          month: d.month || getCurrentMonthKey(),
+          status: snapshot.metadata.hasPendingWrites ? 'pending' : 'synced',
+        });
       });
+
+      // Sort newest first
+      expList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
       // Detect realtime new expenses added by roommates
       if (!isInitialLoad && !snapshot.metadata.hasPendingWrites) {
@@ -136,7 +141,7 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     // Settlements listener
     const settlementsRef = collection(db, 'households', activeHousehold.id, 'settlements');
-    const qSettlements = query(settlementsRef, orderBy('createdAt', 'desc'));
+    const qSettlements = query(settlementsRef);
 
     const unsubSettlements = onSnapshot(qSettlements, (snapshot) => {
       const settList: SettlementRecord[] = [];
@@ -157,6 +162,7 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
           notes: s.notes || '',
         });
       });
+      settList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       setSettlements(settList);
     }, (err) => {
       console.warn('Settlements listener error:', err);
