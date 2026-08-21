@@ -58,7 +58,11 @@ export interface Expense {
   paidBy: string;
   paidByName: string;
   itemName: string;
-  amount: number;
+  amount: number; // Total expense amount
+  payerAmount?: number; // Amount paid currently by paidBy (Total - sum(contributions))
+  contributions?: Record<string, number>; // Member UID -> already contributed amount
+  expenseDate?: string; // YYYY-MM-DD format (actual date of expense)
+  shopName?: string; // Optional shop / merchant name
   category: ExpenseCategory;
   description?: string;
   createdAt: number;
@@ -69,7 +73,7 @@ export interface Expense {
   isPrivate: boolean;
   imageUrl?: string;
   imagePublicId?: string;
-  month: string; // YYYY-MM
+  month: string; // YYYY-MM (derived from expenseDate)
   status?: 'synced' | 'pending';
   deletedAt?: number | null;
   deletedBy?: string | null;

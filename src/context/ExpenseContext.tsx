@@ -21,7 +21,9 @@ import {
 } from '../types';
 import { 
   calculateMonthBalancesAndSettlements, 
-  getCurrentMonthKey 
+  getCurrentMonthKey,
+  getMonthKeyFromDate,
+  getTodayDateKey
 } from '../lib/calculations';
 
 interface ExpenseContextType {
@@ -37,6 +39,10 @@ interface ExpenseContextType {
     amount: number;
     paidBy: string;
     paidByName: string;
+    payerAmount?: number;
+    contributions?: Record<string, number>;
+    expenseDate?: string;
+    shopName?: string;
     participants: string[];
     participantShares?: Record<string, number>;
     category: ExpenseCategory;
@@ -93,6 +99,9 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
         // Skip private expenses created by other roommates
         if (d.isPrivate && d.createdBy !== user.uid) return;
 
+        const dateStr = d.expenseDate || (d.createdAt ? new Date(d.createdAt).toISOString().split('T')[0] : getTodayDateKey());
+        const derivedMonth = d.month || getMonthKeyFromDate(dateStr, d.createdAt);
+
         expList.push({
           expenseId: docSnap.id,
           householdId: activeHousehold.id,
@@ -101,6 +110,10 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
           paidByName: d.paidByName || 'Member',
           itemName: d.itemName || 'Expense',
           amount: Number(d.amount) || 0,
+          payerAmount: d.payerAmount !== undefined ? Number(d.payerAmount) : undefined,
+          contributions: d.contributions || {},
+          expenseDate: dateStr,
+          shopName: d.shopName || '',
           category: d.category || 'Other',
           description: d.description || '',
           createdAt: d.createdAt || Date.now(),
@@ -111,13 +124,20 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
           isPrivate: Boolean(d.isPrivate),
           imageUrl: d.imageUrl,
           imagePublicId: d.imagePublicId,
-          month: d.month || getCurrentMonthKey(),
+          month: derivedMonth,
           status: snapshot.metadata.hasPendingWrites ? 'pending' : 'synced',
         });
       });
 
-      // Sort newest first
-      expList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      // Sort by expenseDate descending, then createdAt descending
+      expList.sort((a, b) => {
+        const dateA = a.expenseDate || '';
+        const dateB = b.expenseDate || '';
+        if (dateA !== dateB) {
+          return dateB.localeCompare(dateA);
+        }
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
 
       // Detect realtime new expenses added by roommates
       if (!isInitialLoad && !snapshot.metadata.hasPendingWrites) {
@@ -179,7 +199,8 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const monthSet = new Set<string>();
     monthSet.add(getCurrentMonthKey());
     expenses.forEach((e) => {
-      if (e.month) monthSet.add(e.month);
+      const m = e.month || getMonthKeyFromDate(e.expenseDate, e.createdAt);
+      if (m) monthSet.add(m);
     });
     return Array.from(monthSet).sort().reverse();
   }, [expenses]);
@@ -199,6 +220,10 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     amount: number;
     paidBy: string;
     paidByName: string;
+    payerAmount?: number;
+    contributions?: Record<string, number>;
+    expenseDate?: string;
+    shopName?: string;
     participants: string[];
     participantShares?: Record<string, number>;
     category: ExpenseCategory;
@@ -215,7 +240,8 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const expenseId = `exp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const expenseRef = doc(db, 'households', activeHousehold.id, 'expenses', expenseId);
 
-    const targetMonth = data.customMonth || getCurrentMonthKey();
+    const expenseDate = data.expenseDate || getTodayDateKey();
+    const targetMonth = data.customMonth || getMonthKeyFromDate(expenseDate);
     const isPriv = Boolean(data.isPrivate);
 
     // Compute default equal shares if not provided
@@ -228,6 +254,19 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
     }
 
+    const cleanContributions: Record<string, number> = {};
+    if (data.contributions) {
+      for (const [uid, amt] of Object.entries(data.contributions)) {
+        const num = Number(amt) || 0;
+        if (num > 0) cleanContributions[uid] = num;
+      }
+    }
+
+    const totalContributed = Object.values(cleanContributions).reduce((a, b) => a + b, 0);
+    const payerAmount = data.payerAmount !== undefined 
+      ? Number(data.payerAmount)
+      : Math.max(0, Number(data.amount) - totalContributed);
+
     const newExpense: Expense = {
       expenseId,
       householdId: activeHousehold.id,
@@ -236,6 +275,10 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
       paidByName: data.paidByName || profile?.name || 'Roommate',
       itemName: data.itemName.trim(),
       amount: Number(data.amount),
+      payerAmount,
+      contributions: cleanContributions,
+      expenseDate,
+      shopName: data.shopName?.trim() || '',
       category: data.category || 'Other',
       description: data.description?.trim() || '',
       createdAt: Date.now(),
@@ -262,10 +305,16 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!activeHousehold?.id || !user) throw new Error('No active flat selected');
     const expenseRef = doc(db, 'households', activeHousehold.id, 'expenses', expenseId);
     
-    await updateDoc(expenseRef, {
+    const updatePayload: any = {
       ...data,
       updatedAt: Date.now(),
-    });
+    };
+
+    if (data.expenseDate) {
+      updatePayload.month = getMonthKeyFromDate(data.expenseDate);
+    }
+
+    await updateDoc(expenseRef, updatePayload);
   };
 
   const deleteExpense = async (expenseId: string) => {
@@ -351,3 +400,4 @@ export const useExpenses = () => {
   }
   return context;
 };
+

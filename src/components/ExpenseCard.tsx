@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Expense } from '../types';
-import { formatINR, formatFriendlyDate } from '../lib/calculations';
+import { formatINR, formatExpenseDateDisplay } from '../lib/calculations';
 import { 
   Lock, 
   Users, 
@@ -16,7 +16,9 @@ import {
   Sparkles, 
   Car, 
   Film, 
-  Tag 
+  Tag,
+  HandCoins,
+  Store
 } from 'lucide-react';
 
 interface ExpenseCardProps {
@@ -41,13 +43,14 @@ const CATEGORY_CONFIG: Record<string, { icon: React.ReactNode; bg: string; text:
 };
 
 export const ExpenseCard: React.FC<ExpenseCardProps> = ({ expense, currentUserId, onClick }) => {
-  const isCreator = expense.createdBy === currentUserId;
   const isPayer = expense.paidBy === currentUserId;
   const catConfig = CATEGORY_CONFIG[expense.category] || { 
     icon: <Tag className="w-4 h-4 text-slate-600" />, 
     bg: 'bg-slate-100', 
     text: 'text-slate-700' 
   };
+
+  const hasContributions = expense.contributions && Object.keys(expense.contributions).length > 0;
 
   return (
     <div
@@ -65,26 +68,40 @@ export const ExpenseCard: React.FC<ExpenseCardProps> = ({ expense, currentUserId
             <h4 className="text-sm font-bold text-slate-900 truncate tracking-tight">
               {expense.itemName}
             </h4>
-            {expense.isPrivate ? (
+            {expense.isPrivate && (
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-indigo-50 border border-indigo-100 text-[10px] font-bold text-indigo-700">
                 <Lock className="w-2.5 h-2.5" />
                 Private
               </span>
-            ) : null}
-            {expense.imageUrl ? (
+            )}
+            {hasContributions && !expense.isPrivate && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-100 text-[10px] font-bold text-emerald-700">
+                <HandCoins className="w-2.5 h-2.5" />
+                Contrib
+              </span>
+            )}
+            {expense.imageUrl && (
               <span className="inline-flex items-center p-0.5 rounded-md bg-emerald-50 border border-emerald-100 text-emerald-600 text-[10px]" title="Receipt attached">
                 <Receipt className="w-3 h-3" />
               </span>
-            ) : null}
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5 truncate">
             <span className={isPayer ? 'font-medium text-emerald-700' : 'text-slate-600'}>
               {isPayer ? 'You paid' : `${expense.paidByName || 'Roommate'}`}
             </span>
+            {expense.shopName && (
+              <>
+                <span className="text-slate-300">•</span>
+                <span className="text-slate-600 font-medium truncate max-w-[100px]">
+                  {expense.shopName}
+                </span>
+              </>
+            )}
             <span className="text-slate-300">•</span>
             <span className="text-slate-400 text-[11px]">
-              {formatFriendlyDate(expense.createdAt)}
+              {formatExpenseDateDisplay(expense.expenseDate)}
             </span>
           </div>
         </div>
@@ -102,3 +119,4 @@ export const ExpenseCard: React.FC<ExpenseCardProps> = ({ expense, currentUserId
     </div>
   );
 };
+
